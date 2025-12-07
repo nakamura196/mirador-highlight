@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mirador Highlight Generator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 10px 0;
+      color: #333;
+    }
+    .description {
+      color: #666;
+      font-size: 0.9rem;
+      margin-bottom: 25px;
+    }
+    .form-group {
+      margin-bottom: 20px;
+    }
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+      color: #333;
+      font-size: 0.9rem;
+    }
+    input[type="text"],
+    textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 0.95rem;
+    }
+    input[type="text"]:focus,
+    textarea:focus {
+      outline: none;
+      border-color: #1976d2;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+    .help-text {
+      font-size: 0.75rem;
+      color: #888;
+      margin-top: 5px;
+    }
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 25px;
+    }
+    button {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 4px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button.primary {
+      background: #1976d2;
+      color: white;
+    }
+    button.primary:hover {
+      background: #1565c0;
+    }
+    button.secondary {
+      background: #e0e0e0;
+      color: #333;
+    }
+    button.secondary:hover {
+      background: #d0d0d0;
+    }
+    .divider {
+      height: 1px;
+      background: #eee;
+      margin: 25px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Mirador Highlight Generator</h1>
+    <p class="description">IIIFマニフェストの任意の領域をハイライト表示するMiradorビューアを生成します。</p>
+
+    <div class="form-group">
+      <label for="manifestUrl">Manifest URL</label>
+      <input type="text" id="manifestUrl" value="https://dl.ndl.go.jp/api/iiif/3437686/manifest.json">
+    </div>
+
+    <div class="form-group">
+      <label for="canvasId">Canvas URI</label>
+      <input type="text" id="canvasId" value="https://dl.ndl.go.jp/api/iiif/3437686/canvas/22">
+      <div class="help-text">ハイライトを表示するキャンバス（ページ）のURI</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="form-group">
+      <label for="xywh">Coordinates (xywh)</label>
+      <input type="text" id="xywh" value="3095,694,97,2051">
+      <div class="help-text">ハイライト領域の座標。形式: x,y,width,height</div>
+    </div>
+
+    <div class="form-group">
+      <label for="highlightText">Text</label>
+      <textarea id="highlightText">いつれの御時にか女御更衣あまたさふらひ給けるなかにいとやむことなきゝは</textarea>
+      <div class="help-text">ハイライトに関連付けるテキスト（検索パネルに表示）</div>
+    </div>
+
+    <div class="button-group">
+      <button class="secondary" onclick="resetForm()">Reset</button>
+      <button class="primary" onclick="openViewer()">Open Viewer</button>
+    </div>
+  </div>
+
+  <script>
+    const defaultValues = {
+      manifestUrl: 'https://dl.ndl.go.jp/api/iiif/3437686/manifest.json',
+      canvasId: 'https://dl.ndl.go.jp/api/iiif/3437686/canvas/22',
+      xywh: '3095,694,97,2051',
+      highlightText: 'いつれの御時にか女御更衣あまたさふらひ給けるなかにいとやむことなきゝは',
+    };
+
+    function resetForm() {
+      document.getElementById('manifestUrl').value = defaultValues.manifestUrl;
+      document.getElementById('canvasId').value = defaultValues.canvasId;
+      document.getElementById('xywh').value = defaultValues.xywh;
+      document.getElementById('highlightText').value = defaultValues.highlightText;
+    }
+
+    function openViewer() {
+      const manifestUrl = document.getElementById('manifestUrl').value.trim();
+      const canvasId = document.getElementById('canvasId').value.trim();
+      const xywh = document.getElementById('xywh').value.trim();
+      const highlightText = document.getElementById('highlightText').value.trim();
+
+      if (!manifestUrl) {
+        alert('Manifest URLを入力してください');
+        return;
+      }
+
+      if (!canvasId) {
+        alert('Canvas URIを入力してください');
+        return;
+      }
+
+      if (!xywh) {
+        alert('座標を入力してください');
+        return;
+      }
+
+      // Validate xywh format
+      const parts = xywh.split(',');
+      if (parts.length !== 4 || !parts.every(p => !isNaN(parseInt(p.trim())))) {
+        alert('座標の形式が正しくありません。x,y,width,height の形式で入力してください');
+        return;
+      }
+
+      // Build URL parameters
+      const params = new URLSearchParams({
+        manifest: manifestUrl,
+        canvas: canvasId,
+        xywh: xywh,
+        text: highlightText || 'Highlight',
+      });
+
+      // Navigate to viewer page
+      window.location.href = 'viewer.html?' + params.toString();
+    }
+  </script>
+</body>
+</html>
