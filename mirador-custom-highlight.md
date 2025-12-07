@@ -6,6 +6,10 @@ IIIFビューアのMiradorには検索機能があり、IIIF Search APIに対応
 
 本記事では、Miradorの内部APIを利用して、外部データソースからのアノテーション情報を基にハイライト表示を実現する方法を紹介します。
 
+## デモ
+
+- [Highlight Generator Form](https://nakamura196.github.io/mirador-highlight/) - フォームからハイライトを生成
+
 ## ユースケース
 
 - 独自のOCRシステムで抽出したテキスト領域のハイライト
@@ -130,10 +134,22 @@ Miradorは内部でReduxを使用しており、`receiveSearch`アクション�
       }
     }
 
-    // Miradorの初期化完了を待ってからハイライトを追加
-    setTimeout(() => {
-      addHighlights(miradorViewer, config.canvasId, config.highlights);
-    }, 2000);
+    // マニフェストの読み込み完了を監視してハイライトを追加
+    let highlightAdded = false;
+    const unsubscribe = miradorViewer.store.subscribe(() => {
+      if (highlightAdded) return;
+
+      const state = miradorViewer.store.getState();
+      const manifests = state.manifests || {};
+      const manifest = manifests[config.manifestUrl];
+
+      // マニフェストが読み込み完了したらハイライトを追加
+      if (manifest && !manifest.isFetching && manifest.json) {
+        highlightAdded = true;
+        unsubscribe();
+        addHighlights(miradorViewer, config.canvasId, config.highlights);
+      }
+    });
   </script>
 </body>
 </html>
@@ -180,7 +196,31 @@ const searchResponse = {
 
 ポイントは `on` プロパティで、`キャンバスURI#xywh=x,y,width,height` の形式でハイライト領域を指定します。
 
-### 3. Miradorへの登録
+### 3. マニフェスト読み込み完了の検知
+
+```javascript
+let highlightAdded = false;
+const unsubscribe = miradorViewer.store.subscribe(() => {
+  if (highlightAdded) return;
+
+  const state = miradorViewer.store.getState();
+  const manifests = state.manifests || {};
+  const manifest = manifests[config.manifestUrl];
+
+  // マニフェストが読み込み完了したらハイライトを追加
+  if (manifest && !manifest.isFetching && manifest.json) {
+    highlightAdded = true;
+    unsubscribe();
+    addHighlights(miradorViewer, config.canvasId, config.highlights);
+  }
+});
+```
+
+MiradorはReduxを使用しているため、`store.subscribe()`でステート変更を監視できます。マニフェストの`isFetching`が`false`になり、`json`が存在する状態になったタイミングでハイライトを追加します。
+
+これにより、`setTimeout`を使用するよりも確実にマニフェスト読み込み完了後にハイライトを追加できます。
+
+### 4. Miradorへの登録
 
 ```javascript
 // 検索パネルを追加
@@ -231,6 +271,18 @@ const highlights = await loadHighlightsFromAPI(config.canvasId);
 addHighlights(miradorViewer, config.canvasId, highlights);
 ```
 
+### URLパラメータから動的に生成
+
+このリポジトリの[viewer.html](./docs/viewer.html)では、URLパラメータからハイライト情報を受け取り、動的にビューアを生成しています。
+
+```javascript
+const params = new URLSearchParams(window.location.search);
+const manifestUrl = params.get('manifest');
+const canvasId = params.get('canvas');
+const xywh = params.get('xywh');
+const text = params.get('text') || 'Highlight';
+```
+
 ## 座標の取得方法
 
 ハイライト領域の座標（xywh）を取得するには、以下の方法があります：
@@ -247,12 +299,20 @@ Miradorの`receiveSearch`アクションを活用することで、IIIF Search A
 - **データソースに依存しない** - API、ファイル、データベース等から取得したデータを利用可能
 - **Search APIと同じUI** - Miradorの標準的な検索結果表示機能を活用
 - **複数ハイライト対応** - 配列で複数の領域を一度に登録可能
+- **確実なタイミング制御** - `store.subscribe()`によりマニフェスト読み込み完了を検知
 
-## サンプルファイル
+## ファイル構成
 
-動作するサンプルHTMLファイルは以下にあります：
-
-- [mirador-highlight-sample.html](./mirador-highlight-sample.html)
+```
+mirador-highlight/
+├── README.md                    # プロジェクト説明
+├── LICENSE                      # MITライセンス
+├── CONTRIBUTING.md              # コントリビューションガイド
+├── mirador-custom-highlight.md  # このドキュメント
+└── docs/                        # GitHub Pages用
+    ├── index.html               # ハイライト生成フォーム
+    └── viewer.html              # Miradorビューア
+```
 
 ## 参考リンク
 
